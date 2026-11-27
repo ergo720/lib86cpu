@@ -26,7 +26,7 @@ static bool raise_page_fault;
 void
 ipt_ram_init(cpu_t *cpu, uint64_t ramsize, uint64_t alignment)
 {
-	if ((ramsize != (64 * 1024 * 1024)) && (ramsize != (128 * 1024 * 1024))) {
+	if ((ramsize != (64 * 1024 * 1024)) && (ramsize != (128 * 1024 * 1024)) && (ramsize != (256 * 1024 * 1024))) {
 		throw lc86_exp_abort("Invalid ram size", lc86_status::invalid_parameter);
 	}
 
