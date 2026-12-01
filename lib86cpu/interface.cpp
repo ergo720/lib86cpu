@@ -792,26 +792,32 @@ mem_init_region_io(cpu_t *cpu, addr_t start, uint64_t size, bool io_space, io_ha
 * mem_init_region_alias -> creates a region that points to another region
 * cpu: a valid cpu instance
 * alias_start: the guest physical address where the alias starts
-* ori_start: the guest physical address where the original region starts
-* ori_size: size in bytes of alias
+* parent_start: the guest physical address where the original region starts
+* alias_size: size in bytes of alias
 * should_int: raises a guest interrupt when true, otherwise the change takes effect immediately
 * ret: the status of the operation
 */
 lc86_status
-mem_init_region_alias(cpu_t *cpu, addr_t alias_start, addr_t ori_start, uint64_t ori_size, bool should_int)
+mem_init_region_alias(cpu_t *cpu, addr_t alias_start, addr_t parent_start, uint64_t alias_size, bool should_int)
 {
-	if (ori_size == 0) {
+	if (alias_size == 0) {
 		return set_last_error(lc86_status::invalid_parameter);
 	}
 
-	auto aliased_region = const_cast<memory_region_t<addr_t> *>(cpu->memory_space_tree->search(ori_start));
-	if ((aliased_region->start <= ori_start) && (aliased_region->end >= (ori_start + ori_size - 1)) && (aliased_region->type != mem_type::unmapped)) {
+	auto parent_region = const_cast<memory_region_t<addr_t> *>(cpu->memory_space_tree->search(parent_start));
+	if ((parent_region->type != mem_type::unmapped) && (parent_start >= parent_region->start)) {
+		uint32_t alias_offset = parent_start - parent_region->start;
+		uint32_t parent_size = parent_region->end - parent_region->start + 1;
+		if ((alias_offset > parent_size) || (alias_size > (parent_size - alias_offset))) {
+			return set_last_error(lc86_status::invalid_parameter);
+		}
+
 		std::unique_ptr<memory_region_t<addr_t>> alias(new memory_region_t<addr_t>);
 		alias->start = alias_start;
-		alias->end = (addr_t)std::min(alias_start + ori_size - 1, (uint64_t)std::numeric_limits<uint32_t>::max());
-		alias->alias_offset = ori_start - aliased_region->start;
+		alias->end = (addr_t)std::min(alias_start + alias_size - 1, (uint64_t)std::numeric_limits<uint32_t>::max());
+		alias->alias_offset = alias_offset;
 		alias->type = mem_type::alias;
-		alias->aliased_region = aliased_region;
+		alias->aliased_region = parent_region;
 
 		if (should_int) {
 			cpu->regions_changed.push_back(std::make_pair(true, std::move(alias)));
